@@ -21,5 +21,9 @@ namespace WritePad.DTOs
         public string Title { get; set; } = string.Empty;
 
         public string? Topic { get; set; }
+
+        public bool IsPinned { get; set; }
+
+        public bool IsFavourite { get; set; }
     }
 }

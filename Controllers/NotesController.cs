@@ -33,6 +33,7 @@ namespace Token2Core.Controllers
             _updateValidator = updateValidator;
         }
 
+        // GET USER ID FROM JWT
         private bool TryGetUserId(out int userId)
         {
             userId = 0;
@@ -53,6 +54,7 @@ namespace Token2Core.Controllers
         }
 
         // CREATE NOTE
+        // POST: api/Notes
         [HttpPost]
         public async Task<IActionResult> CreateNote(
             [FromBody] CreateNoteRequestDto request)
@@ -104,7 +106,9 @@ namespace Token2Core.Controllers
                 NoteId = note.Id,
                 UserId = note.UserId,
                 Title = note.Title,
-                Topic = note.Topic
+                Topic = note.Topic,
+                IsPinned = note.IsPinned,
+                IsFavourite = note.IsFavourite
             };
 
             var response =
@@ -119,6 +123,7 @@ namespace Token2Core.Controllers
         }
 
         // GET MY NOTES WITH SEARCH, FILTER AND PAGINATION
+        // GET: api/Notes
         [HttpGet]
         public async Task<IActionResult> GetMyNotes(
             [FromQuery] int pageNumber = 1,
@@ -174,6 +179,7 @@ namespace Token2Core.Controllers
         }
 
         // GET ALL NOTES BELONGING TO CURRENT USER
+        // GET: api/Notes/all
         [HttpGet("all")]
         public async Task<IActionResult> GetAllNotes()
         {
@@ -195,7 +201,9 @@ namespace Token2Core.Controllers
                     NoteId = note.Id,
                     UserId = note.UserId,
                     Title = note.Title,
-                    Topic = note.Topic
+                    Topic = note.Topic,
+                    IsPinned = note.IsPinned,
+                    IsFavourite = note.IsFavourite
                 }).ToList();
 
             return Ok(
@@ -205,6 +213,7 @@ namespace Token2Core.Controllers
         }
 
         // GET SINGLE NOTE
+        // GET: api/Notes/{id}
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetNote(int id)
         {
@@ -232,7 +241,9 @@ namespace Token2Core.Controllers
                 NoteId = note.Id,
                 UserId = note.UserId,
                 Title = note.Title,
-                Topic = note.Topic
+                Topic = note.Topic,
+                IsPinned = note.IsPinned,
+                IsFavourite = note.IsFavourite
             };
 
             return Ok(
@@ -242,6 +253,7 @@ namespace Token2Core.Controllers
         }
 
         // UPDATE NOTE
+        // PUT: api/Notes/{id}
         [HttpPut("{id:int}")]
         public async Task<IActionResult> UpdateNote(
             int id,
@@ -297,12 +309,27 @@ namespace Token2Core.Controllers
                         "Note not found."));
             }
 
+            // Retrieve updated note to preserve pin/favourite status
+            var updatedNote = await _notesService.GetNoteAsync(
+                id,
+                userId,
+                cancellationToken);
+
+            if (updatedNote == null)
+            {
+                return NotFound(
+                    ApiResponse<object>.FailureResponse(
+                        "Note not found."));
+            }
+
             var responseData = new NoteResponseDto
             {
-                NoteId = id,
-                UserId = userId,
-                Title = request.Title,
-                Topic = request.Topic
+                NoteId = updatedNote.Id,
+                UserId = updatedNote.UserId,
+                Title = updatedNote.Title,
+                Topic = updatedNote.Topic,
+                IsPinned = updatedNote.IsPinned,
+                IsFavourite = updatedNote.IsFavourite
             };
 
             return Ok(
@@ -311,7 +338,116 @@ namespace Token2Core.Controllers
                     "Note updated successfully."));
         }
 
+        // TOGGLE PIN STATUS
+        // PUT: api/Notes/{id}/pin
+        [HttpPut("{id:int}/pin")]
+        public async Task<IActionResult> TogglePin(int id)
+        {
+            var cancellationToken = HttpContext.RequestAborted;
+
+            if (!TryGetUserId(out int userId))
+            {
+                return Unauthorized(
+                    ApiResponse<object>.FailureResponse(
+                        "Invalid or missing user ID in token."));
+            }
+
+            var updated = await _notesService.TogglePinAsync(
+                id,
+                userId,
+                cancellationToken);
+
+            if (!updated)
+            {
+                return NotFound(
+                    ApiResponse<object>.FailureResponse(
+                        "Note not found."));
+            }
+
+            var note = await _notesService.GetNoteAsync(
+                id,
+                userId,
+                cancellationToken);
+
+            if (note == null)
+            {
+                return NotFound(
+                    ApiResponse<object>.FailureResponse(
+                        "Note not found."));
+            }
+
+            var responseData = new NoteResponseDto
+            {
+                NoteId = note.Id,
+                UserId = note.UserId,
+                Title = note.Title,
+                Topic = note.Topic,
+                IsPinned = note.IsPinned,
+                IsFavourite = note.IsFavourite
+            };
+
+            return Ok(
+                ApiResponse<NoteResponseDto>.SuccessResponse(
+                    responseData,
+                    "Note pin status updated successfully."));
+        }
+
+        // TOGGLE FAVOURITE STATUS
+        // PUT: api/Notes/{id}/favourite
+        [HttpPut("{id:int}/favourite")]
+        public async Task<IActionResult> ToggleFavourite(int id)
+        {
+            var cancellationToken = HttpContext.RequestAborted;
+
+            if (!TryGetUserId(out int userId))
+            {
+                return Unauthorized(
+                    ApiResponse<object>.FailureResponse(
+                        "Invalid or missing user ID in token."));
+            }
+
+            var updated = await _notesService.ToggleFavouriteAsync(
+                id,
+                userId,
+                cancellationToken);
+
+            if (!updated)
+            {
+                return NotFound(
+                    ApiResponse<object>.FailureResponse(
+                        "Note not found."));
+            }
+
+            var note = await _notesService.GetNoteAsync(
+                id,
+                userId,
+                cancellationToken);
+
+            if (note == null)
+            {
+                return NotFound(
+                    ApiResponse<object>.FailureResponse(
+                        "Note not found."));
+            }
+
+            var responseData = new NoteResponseDto
+            {
+                NoteId = note.Id,
+                UserId = note.UserId,
+                Title = note.Title,
+                Topic = note.Topic,
+                IsPinned = note.IsPinned,
+                IsFavourite = note.IsFavourite
+            };
+
+            return Ok(
+                ApiResponse<NoteResponseDto>.SuccessResponse(
+                    responseData,
+                    "Note favourite status updated successfully."));
+        }
+
         // DELETE NOTE
+        // DELETE: api/Notes/{id}
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> DeleteNote(int id)
         {

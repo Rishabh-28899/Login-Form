@@ -31,7 +31,9 @@ namespace WritePad.Services
                 Content = request.Content,
                 Topic = request.Topic,
                 CreatedAt = DateTime.UtcNow,
-                UserId = userId
+                UserId = userId,
+                IsPinned = false,
+                IsFavourite = false
             };
 
             await _unitOfWork.Notes.CreateAsync(
@@ -84,7 +86,9 @@ namespace WritePad.Services
                     NoteId = note.Id,
                     UserId = note.UserId,
                     Title = note.Title,
-                    Topic = note.Topic
+                    Topic = note.Topic,
+                    IsPinned = note.IsPinned,
+                    IsFavourite = note.IsFavourite
                 }).ToList();
 
             var response = new PagedResponse<NoteResponseDto>(
@@ -127,7 +131,9 @@ namespace WritePad.Services
                     NoteId = note.Id,
                     UserId = note.UserId,
                     Title = note.Title,
-                    Topic = note.Topic
+                    Topic = note.Topic,
+                    IsPinned = note.IsPinned,
+                    IsFavourite = note.IsFavourite
                 }).ToList();
 
             var response = new PagedResponse<NoteResponseDto>(
@@ -201,6 +207,78 @@ namespace WritePad.Services
             _logger.LogInformation(
                 "Note updated. NoteId: {NoteId}, UserId: {UserId}",
                 id,
+                userId);
+
+            return true;
+        }
+
+        // TOGGLE PIN
+        public async Task<bool> TogglePinAsync(
+            int id,
+            int userId,
+            CancellationToken cancellationToken = default)
+        {
+            var note = await _unitOfWork.Notes
+                .GetByIdAndUserIdAsync(
+                    id, userId, cancellationToken);
+
+            if (note == null)
+            {
+                _logger.LogWarning(
+                    "Pin toggle failed. NoteId: {NoteId}, UserId: {UserId}",
+                    id,
+                    userId);
+
+                return false;
+            }
+
+            note.IsPinned = !note.IsPinned;
+
+            await _unitOfWork.Notes.UpdateAsync(
+                note, cancellationToken);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "Note pin status changed. NoteId: {NoteId}, IsPinned: {IsPinned}, UserId: {UserId}",
+                id,
+                note.IsPinned,
+                userId);
+
+            return true;
+        }
+
+        // TOGGLE FAVOURITE
+        public async Task<bool> ToggleFavouriteAsync(
+            int id,
+            int userId,
+            CancellationToken cancellationToken = default)
+        {
+            var note = await _unitOfWork.Notes
+                .GetByIdAndUserIdAsync(
+                    id, userId, cancellationToken);
+
+            if (note == null)
+            {
+                _logger.LogWarning(
+                    "Favourite toggle failed. NoteId: {NoteId}, UserId: {UserId}",
+                    id,
+                    userId);
+
+                return false;
+            }
+
+            note.IsFavourite = !note.IsFavourite;
+
+            await _unitOfWork.Notes.UpdateAsync(
+                note, cancellationToken);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "Note favourite status changed. NoteId: {NoteId}, IsFavourite: {IsFavourite}, UserId: {UserId}",
+                id,
+                note.IsFavourite,
                 userId);
 
             return true;

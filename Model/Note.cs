@@ -1,27 +1,32 @@
-﻿using WritePad.Model;
+﻿
+using WritePad.Model;
 
 namespace Writepad.Model
 {
-    
-        public class Note
-        {
-            public int Id { get; set; }
+    public class Note
+    {
+        public int Id { get; set; }
 
-            public string Title { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
 
-            public string Content { get; set; } = string.Empty;
+        public string Content { get; set; } = string.Empty;
 
-            public string? Topic { get; set; }
+        public string? Topic { get; set; }
 
-            public DateTime CreatedAt { get; set; }
+        public DateTime CreatedAt { get; set; }
 
-            public DateTime? UpdatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
 
-            // Foreign Key
-            public int UserId { get; set; }
+        // Pin and Favourite
+        public bool IsPinned { get; set; } = false;
 
-            // Navigation property
-            public User User { get; set; } = null!;
-        }
+        public bool IsFavourite { get; set; } = false;
+
+        // Foreign Key
+        public int UserId { get; set; }
+
+        // Navigation property
+        public User User { get; set; } = null!;
     }
+}
 

@@ -39,6 +39,15 @@ namespace WritePad.Services
             UpdateNoteRequest request,
             int userId,
             CancellationToken cancellationToken = default);
+        Task<bool> TogglePinAsync(
+    int id,
+    int userId,
+    CancellationToken cancellationToken = default);
+
+        Task<bool> ToggleFavouriteAsync(
+            int id,
+            int userId,
+            CancellationToken cancellationToken = default);
 
         Task<bool> DeleteNoteAsync(
             int id,
