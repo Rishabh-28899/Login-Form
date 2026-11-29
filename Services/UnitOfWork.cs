@@ -9,12 +9,16 @@ namespace WritePad.Services
 
         public INotesRepository Notes { get; }
 
+        public IAttachmentRepository Attachments { get; }
+
         public UnitOfWork(
             TokenDbContext context,
-            INotesRepository notesRepository)
+            INotesRepository notesRepository,
+            IAttachmentRepository attachmentRepository)
         {
             _context = context;
             Notes = notesRepository;
+            Attachments = attachmentRepository;
         }
 
         public async Task<int> SaveChangesAsync(

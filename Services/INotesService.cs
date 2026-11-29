@@ -31,12 +31,14 @@ namespace WritePad.Services
             int userId,
             CancellationToken cancellationToken = default);
 
+        // Pagination
         Task<PagedResponse<NoteResponseDto>> GetMyNotesPagedAsync(
             int userId,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default);
 
+        // Search, Filter and Pagination
         Task<PagedResponse<NoteResponseDto>> SearchMyNotesPagedAsync(
             int userId,
             string? searchTerm,
@@ -45,17 +47,20 @@ namespace WritePad.Services
             int pageSize,
             CancellationToken cancellationToken = default);
 
+        // Get Note
         Task<Note?> GetNoteAsync(
             int id,
             int userId,
             CancellationToken cancellationToken = default);
 
+        // Update Note
         Task<bool> UpdateNoteAsync(
             int id,
             UpdateNoteRequest request,
             int userId,
             CancellationToken cancellationToken = default);
 
+        // Pin and Favourite
         Task<bool> TogglePinAsync(
             int id,
             int userId,
@@ -66,6 +71,7 @@ namespace WritePad.Services
             int userId,
             CancellationToken cancellationToken = default);
 
+        // Soft Delete
         Task<bool> DeleteNoteAsync(
             int id,
             int userId,

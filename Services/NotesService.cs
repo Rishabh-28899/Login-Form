@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging;
 using WritePad.Model;
 using Writepad.Model;
@@ -10,13 +11,16 @@ namespace WritePad.Services
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<NotesService> _logger;
+        private readonly IWebHostEnvironment _environment;
 
         public NotesService(
             IUnitOfWork unitOfWork,
-            ILogger<NotesService> logger)
+            ILogger<NotesService> logger,
+            IWebHostEnvironment environment)
         {
             _unitOfWork = unitOfWork;
             _logger = logger;
+            _environment = environment;
         }
 
         // CREATE NOTE
@@ -45,8 +49,7 @@ namespace WritePad.Services
 
             _logger.LogInformation(
                 "Note created. NoteId: {NoteId}, UserId: {UserId}",
-                note.Id,
-                userId);
+                note.Id, userId);
 
             return note;
         }
@@ -61,8 +64,7 @@ namespace WritePad.Services
 
             _logger.LogInformation(
                 "Retrieved {Count} notes for UserId: {UserId}",
-                notes.Count,
-                userId);
+                notes.Count, userId);
 
             return notes;
         }
@@ -73,13 +75,11 @@ namespace WritePad.Services
             CancellationToken cancellationToken = default)
         {
             var notes = await _unitOfWork.Notes
-                .GetDeletedByUserIdAsync(
-                    userId, cancellationToken);
+                .GetDeletedByUserIdAsync(userId, cancellationToken);
 
             _logger.LogInformation(
                 "Retrieved {Count} deleted notes for UserId: {UserId}",
-                notes.Count,
-                userId);
+                notes.Count, userId);
 
             return notes;
         }
@@ -98,8 +98,7 @@ namespace WritePad.Services
             {
                 _logger.LogWarning(
                     "Restore failed. NoteId: {NoteId}, UserId: {UserId}",
-                    id,
-                    userId);
+                    id, userId);
 
                 return false;
             }
@@ -111,13 +110,12 @@ namespace WritePad.Services
 
             _logger.LogInformation(
                 "Note restored. NoteId: {NoteId}, UserId: {UserId}",
-                id,
-                userId);
+                id, userId);
 
             return true;
         }
 
-        // PERMANENTLY DELETE NOTE
+        // PERMANENTLY DELETE NOTE AND ITS ATTACHMENT FILES
         public async Task<bool> PermanentDeleteNoteAsync(
             int id,
             int userId,
@@ -131,21 +129,88 @@ namespace WritePad.Services
             {
                 _logger.LogWarning(
                     "Permanent delete failed. NoteId: {NoteId}, UserId: {UserId}",
-                    id,
-                    userId);
+                    id, userId);
 
                 return false;
             }
 
+            // Get attachment metadata before deleting the note.
+            var attachments = await _unitOfWork.Attachments
+                .GetByNoteIdAsync(id, cancellationToken);
+
+            // Determine the physical attachment folder.
+            var attachmentFolder = Path.Combine(
+                _environment.ContentRootPath,
+                "App_Data",
+                "Attachments");
+
+            // Diagnostic logging.
+            _logger.LogInformation(
+                "DELETE DIAGNOSTICS: ContentRoot={ContentRoot}, Folder={Folder}, NoteId={NoteId}, AttachmentCount={Count}",
+                _environment.ContentRootPath,
+                attachmentFolder,
+                id,
+                attachments.Count);
+
+            // Delete note and attachment metadata from database.
             await _unitOfWork.Notes.PermanentDeleteAsync(
                 note, cancellationToken);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
+            // Delete physical attachment files.
+            foreach (var attachment in attachments)
+            {
+                var safeFileName = Path.GetFileName(
+                    attachment.StoredFileName);
+
+                var filePath = Path.Combine(
+                    attachmentFolder,
+                    safeFileName);
+
+                try
+                {
+                    var fileExists = File.Exists(filePath);
+
+                    _logger.LogInformation(
+                        "Checking attachment. ID={AttachmentId}, FileName={FileName}, Path={Path}, Exists={Exists}",
+                        attachment.Id,
+                        safeFileName,
+                        filePath,
+                        fileExists);
+
+                    if (fileExists)
+                    {
+                        File.Delete(filePath);
+
+                        _logger.LogInformation(
+                            "Attachment successfully deleted. ID={AttachmentId}, Path={Path}",
+                            attachment.Id,
+                            filePath);
+                    }
+                    else
+                    {
+                        _logger.LogWarning(
+                            "Attachment file not found. ID={AttachmentId}, Path={Path}",
+                            attachment.Id,
+                            filePath);
+                    }
+                }
+                catch (Exception ex) when (
+                    ex is IOException ||
+                    ex is UnauthorizedAccessException)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Attachment deletion failed. ID={AttachmentId}, Path={Path}",
+                        attachment.Id,
+                        filePath);
+                }
+            }
+
             _logger.LogInformation(
                 "Note permanently deleted. NoteId: {NoteId}, UserId: {UserId}",
-                id,
-                userId);
+                id, userId);
 
             return true;
         }
@@ -184,9 +249,7 @@ namespace WritePad.Services
 
             _logger.LogInformation(
                 "Retrieved page {PageNumber} of notes for UserId: {UserId}. Total records: {TotalRecords}",
-                pageNumber,
-                userId,
-                result.TotalRecords);
+                pageNumber, userId, result.TotalRecords);
 
             return response;
         }
@@ -229,10 +292,7 @@ namespace WritePad.Services
 
             _logger.LogInformation(
                 "Searched notes for UserId: {UserId}, SearchTerm: {SearchTerm}, Topic: {Topic}, TotalRecords: {TotalRecords}",
-                userId,
-                searchTerm,
-                topic,
-                result.TotalRecords);
+                userId, searchTerm, topic, result.TotalRecords);
 
             return response;
         }
@@ -251,8 +311,7 @@ namespace WritePad.Services
             {
                 _logger.LogWarning(
                     "Note not found. NoteId: {NoteId}, UserId: {UserId}",
-                    id,
-                    userId);
+                    id, userId);
             }
 
             return note;
@@ -273,8 +332,7 @@ namespace WritePad.Services
             {
                 _logger.LogWarning(
                     "Update failed. NoteId: {NoteId}, UserId: {UserId}",
-                    id,
-                    userId);
+                    id, userId);
 
                 return false;
             }
@@ -291,8 +349,7 @@ namespace WritePad.Services
 
             _logger.LogInformation(
                 "Note updated. NoteId: {NoteId}, UserId: {UserId}",
-                id,
-                userId);
+                id, userId);
 
             return true;
         }
@@ -311,8 +368,7 @@ namespace WritePad.Services
             {
                 _logger.LogWarning(
                     "Pin toggle failed. NoteId: {NoteId}, UserId: {UserId}",
-                    id,
-                    userId);
+                    id, userId);
 
                 return false;
             }
@@ -326,9 +382,7 @@ namespace WritePad.Services
 
             _logger.LogInformation(
                 "Note pin status changed. NoteId: {NoteId}, IsPinned: {IsPinned}, UserId: {UserId}",
-                id,
-                note.IsPinned,
-                userId);
+                id, note.IsPinned, userId);
 
             return true;
         }
@@ -347,8 +401,7 @@ namespace WritePad.Services
             {
                 _logger.LogWarning(
                     "Favourite toggle failed. NoteId: {NoteId}, UserId: {UserId}",
-                    id,
-                    userId);
+                    id, userId);
 
                 return false;
             }
@@ -362,9 +415,7 @@ namespace WritePad.Services
 
             _logger.LogInformation(
                 "Note favourite status changed. NoteId: {NoteId}, IsFavourite: {IsFavourite}, UserId: {UserId}",
-                id,
-                note.IsFavourite,
-                userId);
+                id, note.IsFavourite, userId);
 
             return true;
         }
@@ -383,8 +434,7 @@ namespace WritePad.Services
             {
                 _logger.LogWarning(
                     "Delete failed. NoteId: {NoteId}, UserId: {UserId}",
-                    id,
-                    userId);
+                    id, userId);
 
                 return false;
             }
@@ -396,8 +446,7 @@ namespace WritePad.Services
 
             _logger.LogInformation(
                 "Note moved to Recycle Bin. NoteId: {NoteId}, UserId: {UserId}",
-                id,
-                userId);
+                id, userId);
 
             return true;
         }

@@ -37,5 +37,10 @@
 		<Compile Remove="WritePad.Tests/**/*.cs" />
 	</ItemGroup>
 
+	<ItemGroup>
+	  <Folder Include="App_Data\Attachments\" />
+	  <Folder Include="Logs\" />
+	</ItemGroup>
+
 </Project>
 

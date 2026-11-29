@@ -32,6 +32,10 @@ namespace Writepad.Model
 
         // Navigation property
         public User User { get; set; } = null!;
+
+
+        public ICollection<NoteAttachment> Attachments { get; set; }
+    = new List<NoteAttachment>();
     }
 }
 

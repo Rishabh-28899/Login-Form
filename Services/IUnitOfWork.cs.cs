@@ -5,7 +5,12 @@ namespace WritePad.Services
     {
         INotesRepository Notes { get; }
 
+        IAttachmentRepository Attachments { get; }
+
+
         Task<int> SaveChangesAsync(
             CancellationToken cancellationToken = default);
     }
 }
+
+

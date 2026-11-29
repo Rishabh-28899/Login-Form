@@ -96,9 +96,10 @@ builder.Services.AddValidatorsFromAssemblyContaining<CreateNoteRequestValidator>
 builder.Services.AddScoped<PasswordService>();
 
 // ===============================
-// NOTES REPOSITORY LAYER
+// REPOSITORY LAYER
 // ===============================
 builder.Services.AddScoped<INotesRepository, NotesRepository>();
+builder.Services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 
 // ===============================
 // UNIT OF WORK
@@ -109,6 +110,7 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 // NOTES SERVICE LAYER
 // ===============================
 builder.Services.AddScoped<INotesService, NotesService>();
+builder.Services.AddScoped<IAttachmentService, AttachmentService>();
 
 // ===============================
 // CORS

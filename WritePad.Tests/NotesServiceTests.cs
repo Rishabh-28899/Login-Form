@@ -1,5 +1,7 @@
 ﻿
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using Token2Core.Data;
 using WritePad.Model;
@@ -21,18 +23,30 @@ public class NotesServiceTests
     }
 
     // CREATE SERVICE USING UNIT OF WORK
-    private static NotesService CreateService(TokenDbContext context)
+
+    private static NotesService CreateService(
+        TokenDbContext context,
+        string? contentRootPath = null)
     {
         var repository = new NotesRepository(context);
+        var attachmentRepository = new AttachmentRepository(context);
 
         var unitOfWork = new UnitOfWork(
             context,
-            repository);
+            repository,
+            attachmentRepository);
+
+        var environment = new TestWebHostEnvironment
+        {
+            ContentRootPath = contentRootPath ?? Path.GetTempPath()
+        };
 
         return new NotesService(
             unitOfWork,
-            NullLogger<NotesService>.Instance);
+            NullLogger<NotesService>.Instance,
+            environment);
     }
+
 
     // TEST 1: CREATE NOTE
     [Fact]
@@ -214,9 +228,9 @@ public class NotesServiceTests
         Assert.Equal("Old Title", unchangedNote.Title);
     }
 
-    // TEST 7: DELETE NOTE
+    // TEST 7: SOFT DELETE NOTE
     [Fact]
-    public async Task DeleteNoteAsync_ShouldDeleteNote()
+    public async Task DeleteNoteAsync_ShouldSoftDeleteNote()
     {
         using var context = CreateContext();
 
@@ -236,7 +250,12 @@ public class NotesServiceTests
         var result = await service.DeleteNoteAsync(note.Id, 1);
 
         Assert.True(result);
-        Assert.Empty(context.Notes);
+
+        var deletedNote = await context.Notes.FindAsync(note.Id);
+
+        Assert.NotNull(deletedNote);
+        Assert.True(deletedNote.IsDeleted);
+        Assert.NotNull(deletedNote.DeletedAt);
     }
 
     // TEST 8: DELETE NOTE FOR WRONG USER
@@ -262,5 +281,115 @@ public class NotesServiceTests
 
         Assert.False(result);
         Assert.Single(context.Notes);
+
+        var unchangedNote = await context.Notes.FindAsync(note.Id);
+
+        Assert.NotNull(unchangedNote);
+        Assert.False(unchangedNote.IsDeleted);
     }
+
+    // TEST 9: PERMANENT DELETE NOTE AND PHYSICAL ATTACHMENT
+    [Fact]
+    public async Task PermanentDeleteNoteAsync_ShouldDeleteNoteAttachmentAndPhysicalFile()
+    {
+        var temporaryRoot = Path.Combine(
+            Path.GetTempPath(),
+            Guid.NewGuid().ToString());
+
+        var attachmentFolder = Path.Combine(
+            temporaryRoot,
+            "App_Data",
+            "Attachments");
+
+        Directory.CreateDirectory(attachmentFolder);
+
+        var storedFileName = "test-file.pdf";
+
+        var filePath = Path.Combine(
+            attachmentFolder,
+            storedFileName);
+
+        try
+        {
+            await File.WriteAllTextAsync(filePath, "Test attachment");
+
+            using var context = CreateContext();
+
+            var note = new Note
+            {
+                Title = "Permanent Delete Test",
+                Content = "Test Content",
+                UserId = 1,
+                IsDeleted = true,
+                DeletedAt = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            var attachment = new NoteAttachment
+            {
+                FileName = "Test.pdf",
+                StoredFileName = storedFileName,
+                ContentType = "application/pdf",
+                FileSize = 14,
+                UploadedAt = DateTime.UtcNow,
+                Note = note
+            };
+
+            note.Attachments.Add(attachment);
+
+            context.Notes.Add(note);
+
+            await context.SaveChangesAsync();
+
+            var service = CreateService(context, temporaryRoot);
+
+            var result = await service.PermanentDeleteNoteAsync(
+                note.Id,
+                1);
+
+            Assert.True(result);
+
+            Assert.False(File.Exists(filePath));
+
+            var deletedNote = await context.Notes
+                .AsNoTracking()
+                .FirstOrDefaultAsync(n => n.Id == note.Id);
+
+            Assert.Null(deletedNote);
+
+            var remainingAttachments = await context.NoteAttachments
+                .AsNoTracking()
+                .Where(a => a.NoteId == note.Id)
+                .ToListAsync();
+
+            Assert.Empty(remainingAttachments);
+        }
+        finally
+        {
+            if (Directory.Exists(temporaryRoot))
+            {
+                Directory.Delete(temporaryRoot, recursive: true);
+            }
+        }
+    }
+
+}
+
+// TEST WEB HOST ENVIRONMENT
+public class TestWebHostEnvironment : IWebHostEnvironment
+{
+    public string ApplicationName { get; set; } = "WritePad.Tests";
+
+    public IFileProvider WebRootFileProvider { get; set; }
+        = new NullFileProvider();
+
+    public string WebRootPath { get; set; } = string.Empty;
+
+    public string EnvironmentName { get; set; } = "Testing";
+
+    public string ContentRootPath { get; set; }
+        = Path.GetTempPath();
+
+    public IFileProvider ContentRootFileProvider { get; set; }
+        = new NullFileProvider();
 }

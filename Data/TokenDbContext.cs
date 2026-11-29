@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using Microsoft.EntityFrameworkCore;
 using Writepad.Model;
 using WritePad.Model;
 
@@ -14,4 +15,19 @@ public class TokenDbContext : DbContext
     public DbSet<RefreshTokem> RefreshTokems { get; set; }
     public DbSet<User> Users { get; set; }
     public DbSet<Note> Notes { get; set; }
+
+    // File Attachments
+    public DbSet<NoteAttachment> NoteAttachments { get; set; }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // One Note can have many Attachments
+        modelBuilder.Entity<Note>()
+            .HasMany(note => note.Attachments)
+            .WithOne(attachment => attachment.Note)
+            .HasForeignKey(attachment => attachment.NoteId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
 }
