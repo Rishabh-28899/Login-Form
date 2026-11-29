@@ -122,7 +122,7 @@ namespace Token2Core.Controllers
                 response);
         }
 
-        // GET MY NOTES WITH SEARCH, FILTER AND PAGINATION
+        // GET USER NOTES WITH SEARCH, FILTER AND PAGINATION
         // GET: api/Notes
         [HttpGet]
         public async Task<IActionResult> GetMyNotes(
@@ -178,7 +178,7 @@ namespace Token2Core.Controllers
                         "Notes retrieved successfully."));
         }
 
-        // GET ALL NOTES BELONGING TO CURRENT USER
+        // GET ALL ACTIVE NOTES BELONGING TO CURRENT USER
         // GET: api/Notes/all
         [HttpGet("all")]
         public async Task<IActionResult> GetAllNotes()
@@ -212,7 +212,43 @@ namespace Token2Core.Controllers
                     "All notes retrieved successfully."));
         }
 
-        // GET SINGLE NOTE
+        // GET RECYCLE BIN NOTES
+        // GET: api/Notes/recycle-bin
+        [HttpGet("recycle-bin")]
+        public async Task<IActionResult> GetRecycleBinNotes()
+        {
+            var cancellationToken = HttpContext.RequestAborted;
+
+            if (!TryGetUserId(out int userId))
+            {
+                return Unauthorized(
+                    ApiResponse<object>.FailureResponse(
+                        "Invalid or missing user ID in token."));
+            }
+
+            var deletedNotes =
+                await _notesService.GetRecycleBinNotesAsync(
+                    userId,
+                    cancellationToken);
+
+            var responseData = deletedNotes.Select(note =>
+                new NoteResponseDto
+                {
+                    NoteId = note.Id,
+                    UserId = note.UserId,
+                    Title = note.Title,
+                    Topic = note.Topic,
+                    IsPinned = note.IsPinned,
+                    IsFavourite = note.IsFavourite
+                }).ToList();
+
+            return Ok(
+                ApiResponse<List<NoteResponseDto>>.SuccessResponse(
+                    responseData,
+                    "Recycle Bin notes retrieved successfully."));
+        }
+
+        // GET SINGLE ACTIVE NOTE
         // GET: api/Notes/{id}
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetNote(int id)
@@ -446,7 +482,72 @@ namespace Token2Core.Controllers
                     "Note favourite status updated successfully."));
         }
 
-        // DELETE NOTE
+        // RESTORE NOTE FROM RECYCLE BIN
+        // PUT: api/Notes/{id}/restore
+        [HttpPut("{id:int}/restore")]
+        public async Task<IActionResult> RestoreNote(int id)
+        {
+            var cancellationToken = HttpContext.RequestAborted;
+
+            if (!TryGetUserId(out int userId))
+            {
+                return Unauthorized(
+                    ApiResponse<object>.FailureResponse(
+                        "Invalid or missing user ID in token."));
+            }
+
+            var restored = await _notesService.RestoreNoteAsync(
+                id,
+                userId,
+                cancellationToken);
+
+            if (!restored)
+            {
+                return NotFound(
+                    ApiResponse<object>.FailureResponse(
+                        "Deleted note not found in Recycle Bin."));
+            }
+
+            return Ok(
+                ApiResponse<object>.SuccessResponse(
+                    null,
+                    "Note restored successfully."));
+        }
+
+        // PERMANENTLY DELETE NOTE FROM RECYCLE BIN
+        // DELETE: api/Notes/{id}/permanent
+        [HttpDelete("{id:int}/permanent")]
+        public async Task<IActionResult> PermanentDeleteNote(int id)
+        {
+            var cancellationToken = HttpContext.RequestAborted;
+
+            if (!TryGetUserId(out int userId))
+            {
+                return Unauthorized(
+                    ApiResponse<object>.FailureResponse(
+                        "Invalid or missing user ID in token."));
+            }
+
+            var deleted =
+                await _notesService.PermanentDeleteNoteAsync(
+                    id,
+                    userId,
+                    cancellationToken);
+
+            if (!deleted)
+            {
+                return NotFound(
+                    ApiResponse<object>.FailureResponse(
+                        "Deleted note not found in Recycle Bin."));
+            }
+
+            return Ok(
+                ApiResponse<object>.SuccessResponse(
+                    null,
+                    "Note permanently deleted."));
+        }
+
+        // SOFT DELETE NOTE
         // DELETE: api/Notes/{id}
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> DeleteNote(int id)

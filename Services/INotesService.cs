@@ -1,4 +1,5 @@
-﻿using WritePad.Model;
+﻿
+using WritePad.Model;
 using Writepad.Model;
 using WritePad.DTOs;
 
@@ -12,6 +13,21 @@ namespace WritePad.Services
             CancellationToken cancellationToken = default);
 
         Task<List<Note>> GetMyNotesAsync(
+            int userId,
+            CancellationToken cancellationToken = default);
+
+        // Recycle Bin
+        Task<List<Note>> GetRecycleBinNotesAsync(
+            int userId,
+            CancellationToken cancellationToken = default);
+
+        Task<bool> RestoreNoteAsync(
+            int id,
+            int userId,
+            CancellationToken cancellationToken = default);
+
+        Task<bool> PermanentDeleteNoteAsync(
+            int id,
             int userId,
             CancellationToken cancellationToken = default);
 
@@ -39,10 +55,11 @@ namespace WritePad.Services
             UpdateNoteRequest request,
             int userId,
             CancellationToken cancellationToken = default);
+
         Task<bool> TogglePinAsync(
-    int id,
-    int userId,
-    CancellationToken cancellationToken = default);
+            int id,
+            int userId,
+            CancellationToken cancellationToken = default);
 
         Task<bool> ToggleFavouriteAsync(
             int id,

@@ -33,7 +33,9 @@ namespace WritePad.Services
                 CreatedAt = DateTime.UtcNow,
                 UserId = userId,
                 IsPinned = false,
-                IsFavourite = false
+                IsFavourite = false,
+                IsDeleted = false,
+                DeletedAt = null
             };
 
             await _unitOfWork.Notes.CreateAsync(
@@ -49,7 +51,7 @@ namespace WritePad.Services
             return note;
         }
 
-        // GET ALL NOTES FOR CURRENT USER
+        // GET ALL ACTIVE NOTES FOR CURRENT USER
         public async Task<List<Note>> GetMyNotesAsync(
             int userId,
             CancellationToken cancellationToken = default)
@@ -63,6 +65,89 @@ namespace WritePad.Services
                 userId);
 
             return notes;
+        }
+
+        // GET DELETED NOTES - RECYCLE BIN
+        public async Task<List<Note>> GetRecycleBinNotesAsync(
+            int userId,
+            CancellationToken cancellationToken = default)
+        {
+            var notes = await _unitOfWork.Notes
+                .GetDeletedByUserIdAsync(
+                    userId, cancellationToken);
+
+            _logger.LogInformation(
+                "Retrieved {Count} deleted notes for UserId: {UserId}",
+                notes.Count,
+                userId);
+
+            return notes;
+        }
+
+        // RESTORE NOTE FROM RECYCLE BIN
+        public async Task<bool> RestoreNoteAsync(
+            int id,
+            int userId,
+            CancellationToken cancellationToken = default)
+        {
+            var note = await _unitOfWork.Notes
+                .GetDeletedByIdAndUserIdAsync(
+                    id, userId, cancellationToken);
+
+            if (note == null)
+            {
+                _logger.LogWarning(
+                    "Restore failed. NoteId: {NoteId}, UserId: {UserId}",
+                    id,
+                    userId);
+
+                return false;
+            }
+
+            await _unitOfWork.Notes.RestoreAsync(
+                note, cancellationToken);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "Note restored. NoteId: {NoteId}, UserId: {UserId}",
+                id,
+                userId);
+
+            return true;
+        }
+
+        // PERMANENTLY DELETE NOTE
+        public async Task<bool> PermanentDeleteNoteAsync(
+            int id,
+            int userId,
+            CancellationToken cancellationToken = default)
+        {
+            var note = await _unitOfWork.Notes
+                .GetDeletedByIdAndUserIdAsync(
+                    id, userId, cancellationToken);
+
+            if (note == null)
+            {
+                _logger.LogWarning(
+                    "Permanent delete failed. NoteId: {NoteId}, UserId: {UserId}",
+                    id,
+                    userId);
+
+                return false;
+            }
+
+            await _unitOfWork.Notes.PermanentDeleteAsync(
+                note, cancellationToken);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "Note permanently deleted. NoteId: {NoteId}, UserId: {UserId}",
+                id,
+                userId);
+
+            return true;
         }
 
         // GET PAGINATED NOTES FOR CURRENT USER
@@ -152,7 +237,7 @@ namespace WritePad.Services
             return response;
         }
 
-        // GET SINGLE NOTE
+        // GET SINGLE ACTIVE NOTE
         public async Task<Note?> GetNoteAsync(
             int id,
             int userId,
@@ -284,7 +369,7 @@ namespace WritePad.Services
             return true;
         }
 
-        // DELETE NOTE
+        // SOFT DELETE NOTE
         public async Task<bool> DeleteNoteAsync(
             int id,
             int userId,
@@ -310,7 +395,7 @@ namespace WritePad.Services
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             _logger.LogInformation(
-                "Note deleted. NoteId: {NoteId}, UserId: {UserId}",
+                "Note moved to Recycle Bin. NoteId: {NoteId}, UserId: {UserId}",
                 id,
                 userId);
 

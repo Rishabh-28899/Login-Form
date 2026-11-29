@@ -22,6 +22,11 @@ namespace Writepad.Model
 
         public bool IsFavourite { get; set; } = false;
 
+        // Recycle Bin - Soft Delete
+        public bool IsDeleted { get; set; } = false;
+
+        public DateTime? DeletedAt { get; set; }
+
         // Foreign Key
         public int UserId { get; set; }
 
