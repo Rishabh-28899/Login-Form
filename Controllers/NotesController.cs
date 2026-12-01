@@ -573,5 +573,32 @@ namespace Token2Core.Controllers
 
             return NoContent();
         }
+
+        // GET MY AUDIT LOGS
+        // GET: api/Notes/audit-logs
+        [HttpGet("audit-logs")]
+        public async Task<IActionResult> GetMyAuditLogs()
+        {
+            var cancellationToken = HttpContext.RequestAborted;
+
+            if (!TryGetUserId(out int userId))
+            {
+                return Unauthorized(
+                    ApiResponse<object>.FailureResponse(
+                        "Invalid or missing user ID in token."));
+            }
+
+            var auditLogs =
+                await _notesService.GetMyAuditLogsAsync(
+                    userId,
+                    cancellationToken);
+
+            return Ok(
+                ApiResponse<List<AuditLogDto>>.SuccessResponse(
+                    auditLogs,
+                    "Audit logs retrieved successfully."));
+        }
+
     }
 }
+

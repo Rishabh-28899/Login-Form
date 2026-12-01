@@ -23,7 +23,7 @@ namespace WritePad.Services
             _environment = environment;
         }
 
-        // CREATE NOTE
+        // CREATE NOTE WITH AUDIT LOGGING
         public async Task<Note> CreateNoteAsync(
             CreateNoteRequest request,
             int userId,
@@ -45,10 +45,21 @@ namespace WritePad.Services
             await _unitOfWork.Notes.CreateAsync(
                 note, cancellationToken);
 
+            var auditLog = new AuditLog
+            {
+                UserId = userId,
+                Action = "CreateNote",
+                Description = $"Created note titled '{note.Title}'",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _unitOfWork.AuditLogs.AddAsync(
+                auditLog, cancellationToken);
+
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             _logger.LogInformation(
-                "Note created. NoteId: {NoteId}, UserId: {UserId}",
+                "Note created and audit recorded. NoteId: {NoteId}, UserId: {UserId}",
                 note.Id, userId);
 
             return note;
@@ -84,7 +95,7 @@ namespace WritePad.Services
             return notes;
         }
 
-        // RESTORE NOTE FROM RECYCLE BIN
+        // RESTORE NOTE FROM RECYCLE BIN WITH AUDIT LOGGING
         public async Task<bool> RestoreNoteAsync(
             int id,
             int userId,
@@ -106,16 +117,27 @@ namespace WritePad.Services
             await _unitOfWork.Notes.RestoreAsync(
                 note, cancellationToken);
 
+            var auditLog = new AuditLog
+            {
+                UserId = userId,
+                Action = "RestoreNote",
+                Description = $"Restored note with ID {id}",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _unitOfWork.AuditLogs.AddAsync(
+                auditLog, cancellationToken);
+
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             _logger.LogInformation(
-                "Note restored. NoteId: {NoteId}, UserId: {UserId}",
+                "Note restored and audit recorded. NoteId: {NoteId}, UserId: {UserId}",
                 id, userId);
 
             return true;
         }
 
-        // PERMANENTLY DELETE NOTE AND ITS ATTACHMENT FILES
+        // PERMANENTLY DELETE NOTE AND ATTACHMENTS WITH AUDIT LOGGING
         public async Task<bool> PermanentDeleteNoteAsync(
             int id,
             int userId,
@@ -134,31 +156,39 @@ namespace WritePad.Services
                 return false;
             }
 
-            // Get attachment metadata before deleting the note.
+            // STEP 1: GET ATTACHMENT METADATA BEFORE DELETING THE NOTE
             var attachments = await _unitOfWork.Attachments
                 .GetByNoteIdAsync(id, cancellationToken);
 
-            // Determine the physical attachment folder.
             var attachmentFolder = Path.Combine(
                 _environment.ContentRootPath,
                 "App_Data",
                 "Attachments");
 
-            // Diagnostic logging.
             _logger.LogInformation(
-                "DELETE DIAGNOSTICS: ContentRoot={ContentRoot}, Folder={Folder}, NoteId={NoteId}, AttachmentCount={Count}",
-                _environment.ContentRootPath,
-                attachmentFolder,
-                id,
-                attachments.Count);
+                "Permanent delete started. NoteId: {NoteId}, UserId: {UserId}, AttachmentCount: {Count}",
+                id, userId, attachments.Count);
 
-            // Delete note and attachment metadata from database.
+            // STEP 2: CREATE AUDIT RECORD
+            var auditLog = new AuditLog
+            {
+                UserId = userId,
+                Action = "PermanentDeleteNote",
+                Description = $"Permanently deleted note with ID {id}",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _unitOfWork.AuditLogs.AddAsync(
+                auditLog, cancellationToken);
+
+            // STEP 3: DELETE NOTE AND ATTACHMENT METADATA
             await _unitOfWork.Notes.PermanentDeleteAsync(
                 note, cancellationToken);
 
+            // STEP 4: SAVE DATABASE CHANGES TOGETHER
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-            // Delete physical attachment files.
+            // STEP 5: DELETE PHYSICAL ATTACHMENT FILES
             foreach (var attachment in attachments)
             {
                 var safeFileName = Path.GetFileName(
@@ -173,27 +203,22 @@ namespace WritePad.Services
                     var fileExists = File.Exists(filePath);
 
                     _logger.LogInformation(
-                        "Checking attachment. ID={AttachmentId}, FileName={FileName}, Path={Path}, Exists={Exists}",
-                        attachment.Id,
-                        safeFileName,
-                        filePath,
-                        fileExists);
+                        "Checking attachment. AttachmentId: {AttachmentId}, Path: {Path}, Exists: {Exists}",
+                        attachment.Id, filePath, fileExists);
 
                     if (fileExists)
                     {
                         File.Delete(filePath);
 
                         _logger.LogInformation(
-                            "Attachment successfully deleted. ID={AttachmentId}, Path={Path}",
-                            attachment.Id,
-                            filePath);
+                            "Attachment deleted. AttachmentId: {AttachmentId}, Path: {Path}",
+                            attachment.Id, filePath);
                     }
                     else
                     {
                         _logger.LogWarning(
-                            "Attachment file not found. ID={AttachmentId}, Path={Path}",
-                            attachment.Id,
-                            filePath);
+                            "Attachment file not found. AttachmentId: {AttachmentId}, Path: {Path}",
+                            attachment.Id, filePath);
                     }
                 }
                 catch (Exception ex) when (
@@ -202,14 +227,13 @@ namespace WritePad.Services
                 {
                     _logger.LogError(
                         ex,
-                        "Attachment deletion failed. ID={AttachmentId}, Path={Path}",
-                        attachment.Id,
-                        filePath);
+                        "Attachment deletion failed. AttachmentId: {AttachmentId}, Path: {Path}",
+                        attachment.Id, filePath);
                 }
             }
 
             _logger.LogInformation(
-                "Note permanently deleted. NoteId: {NoteId}, UserId: {UserId}",
+                "Note permanently deleted and audit recorded. NoteId: {NoteId}, UserId: {UserId}",
                 id, userId);
 
             return true;
@@ -317,7 +341,7 @@ namespace WritePad.Services
             return note;
         }
 
-        // UPDATE NOTE
+        // UPDATE NOTE WITH AUDIT LOGGING
         public async Task<bool> UpdateNoteAsync(
             int id,
             UpdateNoteRequest request,
@@ -337,6 +361,7 @@ namespace WritePad.Services
                 return false;
             }
 
+            // STEP 1: UPDATE NOTE
             note.Title = request.Title;
             note.Content = request.Content;
             note.Topic = request.Topic;
@@ -345,10 +370,23 @@ namespace WritePad.Services
             await _unitOfWork.Notes.UpdateAsync(
                 note, cancellationToken);
 
+            // STEP 2: CREATE AUDIT RECORD
+            var auditLog = new AuditLog
+            {
+                UserId = userId,
+                Action = "UpdateNote",
+                Description = $"Updated note with ID {id}",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _unitOfWork.AuditLogs.AddAsync(
+                auditLog, cancellationToken);
+
+            // STEP 3: SAVE BOTH CHANGES TOGETHER
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             _logger.LogInformation(
-                "Note updated. NoteId: {NoteId}, UserId: {UserId}",
+                "Note updated and audit recorded. NoteId: {NoteId}, UserId: {UserId}",
                 id, userId);
 
             return true;
@@ -420,7 +458,7 @@ namespace WritePad.Services
             return true;
         }
 
-        // SOFT DELETE NOTE
+        // SOFT DELETE NOTE WITH AUDIT LOGGING
         public async Task<bool> DeleteNoteAsync(
             int id,
             int userId,
@@ -439,16 +477,50 @@ namespace WritePad.Services
                 return false;
             }
 
+            // STEP 1: MOVE NOTE TO RECYCLE BIN
             await _unitOfWork.Notes.DeleteAsync(
                 note, cancellationToken);
 
+            // STEP 2: CREATE AUDIT RECORD
+            var auditLog = new AuditLog
+            {
+                UserId = userId,
+                Action = "DeleteNote",
+                Description = $"Moved note with ID {id} to Recycle Bin",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _unitOfWork.AuditLogs.AddAsync(
+                auditLog, cancellationToken);
+
+            // STEP 3: SAVE NOTE AND AUDIT RECORD TOGETHER
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             _logger.LogInformation(
-                "Note moved to Recycle Bin. NoteId: {NoteId}, UserId: {UserId}",
+                "Note moved to Recycle Bin and audit recorded. NoteId: {NoteId}, UserId: {UserId}",
                 id, userId);
 
             return true;
         }
+
+// GET MY AUDIT LOGS
+public async Task<List<AuditLogDto>> GetMyAuditLogsAsync(
+    int userId,
+    CancellationToken cancellationToken = default)
+        {
+            var auditLogs = await _unitOfWork.AuditLogs
+                .GetByUserIdAsync(userId, cancellationToken);
+
+            return auditLogs.Select(log => new AuditLogDto
+            {
+                Id = log.Id,
+                Action = log.Action,
+                Description = log.Description,
+                CreatedAt = log.CreatedAt
+            }).ToList();
+        }
+
     }
 }
+
+

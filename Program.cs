@@ -9,11 +9,11 @@ using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using FluentValidation;
-using Token2Core.Data;
 using Token2Core.Middleware;
 using Token2Core.Validators;
 using WritePad.Data;
 using WritePad.Services;
+using Token2Core.Data;
 
 // ===============================
 // SERILOG CONFIGURATION
@@ -100,6 +100,7 @@ builder.Services.AddScoped<PasswordService>();
 // ===============================
 builder.Services.AddScoped<INotesRepository, NotesRepository>();
 builder.Services.AddScoped<IAttachmentRepository, AttachmentRepository>();
+builder.Services.AddScoped<IAuditLogRepository, AuditLogRepository>();
 
 // ===============================
 // UNIT OF WORK
@@ -208,9 +209,19 @@ if (!builder.Environment.IsEnvironment("Testing"))
         );
     }
 
+    // SQL SERVER WITH TRANSIENT FAILURE RETRY
     builder.Services.AddDbContext<TokenDbContext>(options =>
     {
-        options.UseSqlServer(connectionString);
+        options.UseSqlServer(
+            connectionString,
+            sqlOptions =>
+            {
+                sqlOptions.EnableRetryOnFailure(
+                    maxRetryCount: 3,
+                    maxRetryDelay: TimeSpan.FromSeconds(5),
+                    errorNumbersToAdd: null
+                );
+            });
     });
 }
 
@@ -335,3 +346,4 @@ finally
 public partial class Program
 {
 }
+

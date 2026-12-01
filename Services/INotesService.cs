@@ -76,5 +76,10 @@ namespace WritePad.Services
             int id,
             int userId,
             CancellationToken cancellationToken = default);
+
+        // Audit Logs
+        Task<List<AuditLogDto>> GetMyAuditLogsAsync(
+            int userId,
+            CancellationToken cancellationToken = default);
     }
 }

@@ -13,11 +13,16 @@ public class TokenDbContext : DbContext
     }
 
     public DbSet<RefreshTokem> RefreshTokems { get; set; }
+
     public DbSet<User> Users { get; set; }
+
     public DbSet<Note> Notes { get; set; }
 
     // File Attachments
     public DbSet<NoteAttachment> NoteAttachments { get; set; }
+
+    // Audit Logs
+    public DbSet<AuditLog> AuditLogs { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

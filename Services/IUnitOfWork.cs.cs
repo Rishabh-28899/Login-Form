@@ -7,6 +7,7 @@ namespace WritePad.Services
 
         IAttachmentRepository Attachments { get; }
 
+        IAuditLogRepository AuditLogs { get; }
 
         Task<int> SaveChangesAsync(
             CancellationToken cancellationToken = default);

@@ -11,14 +11,18 @@ namespace WritePad.Services
 
         public IAttachmentRepository Attachments { get; }
 
+        public IAuditLogRepository AuditLogs { get; }
+
         public UnitOfWork(
             TokenDbContext context,
             INotesRepository notesRepository,
-            IAttachmentRepository attachmentRepository)
+            IAttachmentRepository attachmentRepository,
+            IAuditLogRepository auditLogRepository)
         {
             _context = context;
             Notes = notesRepository;
             Attachments = attachmentRepository;
+            AuditLogs = auditLogRepository;
         }
 
         public async Task<int> SaveChangesAsync(

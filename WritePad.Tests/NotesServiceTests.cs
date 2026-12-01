@@ -23,18 +23,19 @@ public class NotesServiceTests
     }
 
     // CREATE SERVICE USING UNIT OF WORK
-
     private static NotesService CreateService(
         TokenDbContext context,
         string? contentRootPath = null)
     {
         var repository = new NotesRepository(context);
         var attachmentRepository = new AttachmentRepository(context);
+        var auditLogRepository = new AuditLogRepository(context);
 
         var unitOfWork = new UnitOfWork(
             context,
             repository,
-            attachmentRepository);
+            attachmentRepository,
+            auditLogRepository);
 
         var environment = new TestWebHostEnvironment
         {
@@ -46,7 +47,6 @@ public class NotesServiceTests
             NullLogger<NotesService>.Instance,
             environment);
     }
-
 
     // TEST 1: CREATE NOTE
     [Fact]
@@ -373,6 +373,51 @@ public class NotesServiceTests
         }
     }
 
+    // TEST 10: UPDATE NOTE SHOULD CREATE AUDIT LOG
+    [Fact]
+    public async Task UpdateNoteAsync_ShouldCreateAuditLog()
+    {
+        using var context = CreateContext();
+
+        var note = new Note
+        {
+            Title = "Old Title",
+            Content = "Old Content",
+            Topic = "Old Topic",
+            UserId = 1,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        context.Notes.Add(note);
+        await context.SaveChangesAsync();
+
+        var service = CreateService(context);
+
+        var request = new UpdateNoteRequest
+        {
+            Title = "New Title",
+            Content = "New Content",
+            Topic = "New Topic"
+        };
+
+        var result = await service.UpdateNoteAsync(
+            note.Id,
+            request,
+            1);
+
+        Assert.True(result);
+
+        var auditLog = await context.AuditLogs
+            .SingleOrDefaultAsync(a =>
+                a.UserId == 1 &&
+                a.Action == "UpdateNote");
+
+        Assert.NotNull(auditLog);
+
+        Assert.Equal(
+            $"Updated note with ID {note.Id}",
+            auditLog.Description);
+    }
 }
 
 // TEST WEB HOST ENVIRONMENT
