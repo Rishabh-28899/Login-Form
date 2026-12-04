@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using Serilog.Context;
@@ -51,11 +52,6 @@ Console.WriteLine("================================");
 // CONTROLLERS
 // ===============================
 builder.Services.AddControllers();
-
-// ===============================
-// HEALTH CHECKS
-// ===============================
-builder.Services.AddHealthChecks();
 
 // ===============================
 // RATE LIMITING
@@ -209,7 +205,6 @@ if (!builder.Environment.IsEnvironment("Testing"))
         );
     }
 
-    // SQL SERVER WITH TRANSIENT FAILURE RETRY
     builder.Services.AddDbContext<TokenDbContext>(options =>
     {
         options.UseSqlServer(
@@ -223,6 +218,22 @@ if (!builder.Environment.IsEnvironment("Testing"))
                 );
             });
     });
+
+    // ===============================
+    // DATABASE HEALTH CHECK
+    // ===============================
+    builder.Services
+        .AddHealthChecks()
+        .AddDbContextCheck<TokenDbContext>(
+            name: "database",
+            failureStatus: HealthStatus.Unhealthy,
+            tags: new[] { "ready" }
+        );
+}
+else
+{
+    // Basic health registration for test environment
+    builder.Services.AddHealthChecks();
 }
 
 // ===============================
@@ -314,18 +325,44 @@ app.UseAuthorization();
 app.MapControllers();
 
 // ===============================
-// HEALTH CHECK ENDPOINT
+// LIVENESS CHECK
+// Checks whether API process is running
 // ===============================
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false
+});
+
+// ===============================
+// READINESS CHECK
+// Checks whether database is reachable
+// ===============================
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
+
+// Keep existing /health endpoint
+app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
 
 // ===============================
 // CREATE ADMIN ACCOUNT
 // ===============================
 if (!app.Environment.IsEnvironment("Testing"))
 {
-    await AdminSeeder.SeedAdminAsync(app.Services);
+    try
+    {
+        await AdminSeeder.SeedAdminAsync(app.Services);
+    }
+    catch (Exception ex)
+    {
+        Log.Error(ex,
+            "Admin seeding failed during startup. Application will continue.");
+    }
 }
-
 // ===============================
 // RUN APPLICATION
 // ===============================
@@ -346,4 +383,3 @@ finally
 public partial class Program
 {
 }
-

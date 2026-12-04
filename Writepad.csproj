@@ -24,6 +24,8 @@
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 
+		<PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="9.0.9" />
+
 		<PackageReference Include="Microsoft.Extensions.Identity.Core" Version="9.0.9" />
 		<PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.22.0" />
 		<PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.22.1" />
@@ -40,6 +42,7 @@
 	<ItemGroup>
 	  <Folder Include="App_Data\Attachments\" />
 	  <Folder Include="Logs\" />
+	  <Folder Include="HealthChecks\" />
 	</ItemGroup>
 
 </Project>
